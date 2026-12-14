@@ -166,6 +166,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['admin_action'])) {
             }
         } else {
             try {
+                $previousStmt = $db->prepare('SELECT chat_luong FROM thiet_bi WHERE id = :id');
+                $previousStmt->execute(['id' => $id]);
+                $previousStatus = $previousStmt->fetchColumn();
+
                 // Xử lý upload ảnh mới
                 $image_sql = "";
                 $params = [
@@ -202,6 +206,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['admin_action'])) {
                     WHERE id = :id
                 ");
                 $stmt->execute($params);
+
+                $mail_warning = '';
+                if ($previousStatus !== false && $previousStatus !== $chat_luong) {
+                    require_once __DIR__ . '/../mail_helper.php';
+                    if (isDeviceDamageCondition($chat_luong)) {
+                        $result = sendDeviceDamageAlertForDevice(
+                            $db, $id, $chat_luong, $chat_luong, $ho_ten_gv
+                        );
+                        if ($result !== 'sent') {
+                            $mail_warning = ' Thiết bị đã lưu nhưng chưa gửi được email cảnh báo; kiểm tra email giảng viên quản lý và cấu hình SMTP.';
+                        }
+                    }
+                }
+                $msg = 'Đã cập nhật thiết bị thành công!' . $mail_warning;
                 
                 if (isset($_POST['ajax'])) {
                     // Truy vấn lại thông tin thiết bị đã cập nhật kèm thông tin liên kết loại và giảng viên
@@ -219,7 +237,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['admin_action'])) {
                     header('Content-Type: application/json');
                     echo json_encode([
                         'success' => true,
-                        'message' => 'Cập nhật thiết bị thành công!',
+                        'message' => $msg,
                         'data' => $updated
                     ]);
                     exit;

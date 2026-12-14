@@ -4,6 +4,7 @@
  * Lưu file này vào thư mục src/test_mail.php và truy cập từ trình duyệt để kiểm tra
  */
 require_once 'config.php';
+require_admin();
 require_once 'mail_helper.php';
 require_once 'libs/PHPMailer/Exception.php';
 require_once 'libs/PHPMailer/PHPMailer.php';
@@ -25,8 +26,8 @@ echo "</ul>";
 echo "<hr>";
 echo "<h3>2. Thử nghiệm kết nối tới máy chủ Mail...</h3>";
 
-if (empty(SMTP_USER)) {
-    echo "<p style='color: red;'><strong>❌ DỪNG LẠI:</strong> SMTP_USER bị rỗng. Máy chủ Linux của bạn không đọc được tài khoản Gmail trong file .env. Vui lòng kiểm tra lại file .env như hướng dẫn!</p>";
+if (empty(SMTP_USER) || empty(SMTP_PASS)) {
+    echo "<p style='color: red;'><strong>❌ DỪNG LẠI:</strong> Thiếu SMTP_USER hoặc SMTP_PASS trong cấu hình máy chủ.</p>";
 } else {
     echo "<p>Đang tiến hành gửi email thử nghiệm (Test Email)...</p>";
     $mail = new PHPMailer(true);
@@ -39,8 +40,9 @@ if (empty(SMTP_USER)) {
         $mail->SMTPAuth   = true;
         $mail->Username   = SMTP_USER;
         $mail->Password   = SMTP_PASS;
-        $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+        $mail->SMTPSecure = SMTP_PORT === 465 ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
         $mail->Port       = SMTP_PORT;
+        $mail->Timeout    = 15;
         $mail->CharSet    = 'UTF-8';
 
         $mail->setFrom(SMTP_USER, SMTP_NAME);

@@ -100,35 +100,31 @@ if ($action === 'update_quality') {
     $detail    = trim($_POST['detail'] ?? '');
     if ($id <= 0) { echo json_encode(['error' => 'ID không hợp lệ!']); exit; }
     $chat_luong_text = $condition;
-    if ($condition === 'Hư hỏng' && !empty($detail)) $chat_luong_text = "Hư hỏng: " . $detail;
+    if (($condition === 'Hư hỏng' || $condition === 'Lỗi nhẹ') && $detail !== '') {
+        $chat_luong_text = $condition . ': ' . $detail;
+    }
     try {
+        $previousStmt = $db->prepare('SELECT chat_luong FROM thiet_bi WHERE id = :id');
+        $previousStmt->execute(['id' => $id]);
+        $previousStatus = $previousStmt->fetchColumn();
+        if ($previousStatus === false) { echo json_encode(['error' => 'Không tìm thấy thiết bị!']); exit; }
+
         $db->prepare("UPDATE thiet_bi SET chat_luong = :chat_luong, updated_at = NOW() WHERE id = :id")
            ->execute(['chat_luong' => $chat_luong_text, 'id' => $id]);
 
-        if ($condition === 'Hư hỏng' || $condition === 'Lỗi nhẹ') {
+        $mailStatus = 'not_required';
+        if ($previousStatus !== $chat_luong_text && ($condition === 'Hư hỏng' || $condition === 'Lỗi nhẹ')) {
             require_once __DIR__ . '/mail_helper.php';
-            $stmt = $db->prepare("
-                SELECT tb.ma_thiet_bi, tb.ten_thiet_bi, tb.vi_tri, gv.email, gv.ho_ten_gv 
-                FROM thiet_bi tb 
-                LEFT JOIN giang_vien gv ON tb.id_giang_vien_quan_ly = gv.id_giang_vien 
-                WHERE tb.id = :id
-            ");
-            $stmt->execute(['id' => $id]);
-            $deviceInfo = $stmt->fetch(PDO::FETCH_ASSOC);
-            
-            if ($deviceInfo && !empty($deviceInfo['email'])) {
-                $statusText = $condition === 'Hư hỏng' ? 'HƯ HỎNG' : 'LỖI NHẸ';
-                sendDeviceDamageAlert(
-                    $deviceInfo['email'], 
-                    $deviceInfo['ho_ten_gv'], 
-                    $deviceInfo, 
-                    $detail ?: $condition, 
-                    'Quản trị viên (Admin)'
-                );
-            }
+            $mailStatus = sendDeviceDamageAlertForDevice(
+                $db, $id, $condition, $detail ?: $condition,
+                (string)($_SESSION['ho_ten_gv'] ?? 'Giảng viên')
+            );
         }
 
-        echo json_encode(['success' => true, 'msg' => 'Cập nhật tình trạng thành công!', 'new_chat_luong' => $chat_luong_text]);
+        $message = 'Cập nhật tình trạng thành công!';
+        if ($mailStatus === 'no_recipient') $message .= ' Chưa gửi cảnh báo vì thiết bị không có email giảng viên quản lý.';
+        if ($mailStatus === 'failed') $message .= ' Chưa gửi được cảnh báo email; kiểm tra cấu hình SMTP và log máy chủ.';
+        echo json_encode(['success' => true, 'msg' => $message, 'new_chat_luong' => $chat_luong_text, 'mail_status' => $mailStatus]);
     } catch (PDOException $e) {
         echo json_encode(['error' => 'Lỗi CSDL: ' . $e->getMessage()]);
     }

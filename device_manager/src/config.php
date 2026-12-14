@@ -50,6 +50,11 @@ function load_env_file($path) {
                 $value = trim($value);
                 // Loại bỏ dấu nháy kép hoặc nháy đơn nếu có
                 $value = trim($value, "\"'");
+                // Với SMTP, ưu tiên biến đã truyền từ Docker Compose; .env gốc chỉ là dự phòng.
+                // Nhờ vậy mật khẩu mới trong device_manager/.env không bị .env gốc ghi đè.
+                if (str_starts_with($name, 'SMTP_') && getenv($name) !== false && getenv($name) !== '') {
+                    continue;
+                }
                 // Đưa vào môi trường
                 putenv("$name=$value");
                 $_ENV[$name] = $value;
@@ -89,13 +94,19 @@ define('ADMIN_PIN', getenv('ADMIN_PIN') ?: '123456');
 $allow_demo_val = getenv('ALLOW_DEMO') !== false ? getenv('ALLOW_DEMO') : 'false';
 define('ALLOW_DEMO', in_array(strtolower($allow_demo_val), ['true', '1', 'yes', 'on'], true));
 
-// Đọc cấu hình SMTP
-define('SMTP_HOST', $_ENV['SMTP_HOST'] ?? getenv('SMTP_HOST') ?: 'smtp.gmail.com');
-define('SMTP_PORT', $_ENV['SMTP_PORT'] ?? getenv('SMTP_PORT') ?: '587');
-define('SMTP_USER', $_ENV['SMTP_USER'] ?? getenv('SMTP_USER') ?: '');
-define('SMTP_PASS', $_ENV['SMTP_PASS'] ?? getenv('SMTP_PASS') ?: '');
-define('SMTP_NAME', $_ENV['SMTP_NAME'] ?? getenv('SMTP_NAME') ?: 'Hệ thống Quản lý Thiết bị');
-
+// Cấu hình gửi cảnh báo thiết bị từ Docker Compose hoặc /app_crawler/.env.
+define('SMTP_HOST', getenv('SMTP_HOST') ?: 'smtp.gmail.com');
+define('SMTP_PORT', (int)(getenv('SMTP_PORT') ?: 587));
+define('SMTP_USER', getenv('SMTP_USER') ?: '');
+$smtpPass = getenv('SMTP_PASS') ?: '';
+// Google hiển thị App Password thành 4 nhóm 4 ký tự. SMTP cần 16 ký tự liên tục.
+// Chỉ bỏ dấu cách khi đúng mẫu này và đang dùng smtp.gmail.com.
+if (strcasecmp(SMTP_HOST, 'smtp.gmail.com') === 0
+    && preg_match('/^[A-Za-z0-9]{4}(?: [A-Za-z0-9]{4}){3}$/D', $smtpPass)) {
+    $smtpPass = str_replace(' ', '', $smtpPass);
+}
+define('SMTP_PASS', $smtpPass);
+define('SMTP_NAME', getenv('SMTP_NAME') ?: 'Hệ thống Quản lý Thiết bị');
 
 // 2. Kết nối Cơ sở dữ liệu với chế độ Retry (phòng trường hợp DB khởi động chậm trong Docker)
 $db = null;
